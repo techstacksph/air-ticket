@@ -283,6 +283,60 @@ export type Database = {
         };
         Relationships: [];
       };
+      ticket_attachments: {
+        Row: {
+          id: string;
+          ticket_id: string;
+          file_name: string;
+          file_path: string;
+          file_size: number;
+          mime_type: string;
+          width: number | null;
+          height: number | null;
+          uploaded_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          ticket_id: string;
+          file_name: string;
+          file_path: string;
+          file_size: number;
+          mime_type: string;
+          width?: number | null;
+          height?: number | null;
+          uploaded_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          ticket_id?: string;
+          file_name?: string;
+          file_path?: string;
+          file_size?: number;
+          mime_type?: string;
+          width?: number | null;
+          height?: number | null;
+          uploaded_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ticket_attachments_ticket_id_fkey";
+            columns: ["ticket_id"];
+            isOneToOne: false;
+            referencedRelation: "tickets";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ticket_attachments_uploaded_by_fkey";
+            columns: ["uploaded_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       ticket_assignees: {
         Row: {
           ticket_id: string;
@@ -363,6 +417,12 @@ export type Database = {
       can_manage_project: { Args: { p_project: string }; Returns: boolean };
       shares_project_with: { Args: { p_user: string }; Returns: boolean };
       ticket_project: { Args: { p_ticket: string }; Returns: string | null };
+      can_view_ticket: { Args: { p_ticket: string }; Returns: boolean };
+      can_modify_ticket: { Args: { p_ticket: string }; Returns: boolean };
+      ticket_id_from_storage_path: {
+        Args: { p_name: string };
+        Returns: string | null;
+      };
       project_role_of_user: {
         Args: { p_project: string; p_user: string };
         Returns: Database["public"]["Enums"]["project_role"] | null;

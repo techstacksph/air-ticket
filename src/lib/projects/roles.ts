@@ -56,6 +56,18 @@ export function canCreateTickets(actor: TicketActor): boolean {
   return isProjectStaff(actor);
 }
 
+/**
+ * May add or remove a ticket's images. Mirrors `can_modify_ticket()` in 0024,
+ * which is itself a restatement of the tickets_update policy — so this is the
+ * same answer as "may edit this ticket at all".
+ *
+ * A VIEWER is the only project role that gets false: they can see attachments
+ * but not touch them.
+ */
+export function canAttachImages(actor: TicketActor): boolean {
+  return isProjectStaff(actor);
+}
+
 /** Hands work to someone else. Mirrors ticket_assignees_insert. */
 export function canAssignToOthers(actor: TicketActor): boolean {
   return canManageProject(actor);

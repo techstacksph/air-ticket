@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -25,6 +26,11 @@ import {
 import { TextField } from "@/components/forms/text-field";
 import { AssigneePicker } from "@/components/tickets/assignee-picker";
 import { createTicket } from "@/app/(app)/tickets/actions";
+import {
+  AttachmentPicker,
+  type PendingImage,
+} from "@/components/tickets/attachment-picker";
+import { uploadTicketImage } from "@/lib/attachments/upload";
 import { applyServerErrors } from "@/lib/forms/apply-server-errors";
 import { PRIORITY_LABELS } from "@/lib/tickets/constants";
 import {
@@ -110,6 +116,10 @@ export function NewTicketForm({
 }) {
   const router = useRouter();
 
+  // Held as plain files until the ticket exists — see onSubmit.
+  const [images, setImages] = useState<PendingImage[]>([]);
+  const [uploading, setUploading] = useState(false);
+
   const form = useForm<CreateTicketInput, unknown, CreateTicketValues>({
     resolver: zodResolver(createTicketSchema),
     defaultValues: {
@@ -146,6 +156,33 @@ export function NewTicketForm({
     // rather than letting it look like the picker did nothing.
     if (result.data.assigneeError) {
       toast.warning(`Ticket created, but not assigned. ${result.data.assigneeError}`);
+    }
+
+    // Images can only be uploaded once the ticket exists: the storage policies
+    // read the ticket id out of the object path, so there is nowhere to put a
+    // file before that id is real. Same two-phase shape as the assignment
+    // above, and the same principle — a failure here never discards the ticket.
+    if (images.length > 0) {
+      setUploading(true);
+
+      let uploaded = 0;
+      const failures: string[] = [];
+
+      for (const image of images) {
+        const outcome = await uploadTicketImage(result.data.id, image.file);
+        if (outcome.ok) uploaded += 1;
+        else failures.push(outcome.error);
+      }
+
+      for (const image of images) URL.revokeObjectURL(image.previewUrl);
+      setImages([]);
+      setUploading(false);
+
+      if (failures.length > 0) {
+        toast.warning(
+          `Ticket created with ${uploaded} of ${images.length} images. ${failures[0]}`,
+        );
+      }
     }
 
     // The caller owns the success message: the dialog adds a "View" action,
@@ -204,6 +241,24 @@ export function NewTicketForm({
               </Field>
             )}
           />
+
+          <Field>
+            <FieldLabel>
+              Images{" "}
+              <span className="font-normal text-muted-foreground">(optional)</span>
+            </FieldLabel>
+            <AttachmentPicker
+              pending={images}
+              onChange={setImages}
+              disabled={isSubmitting}
+              busy={uploading}
+              onError={(message) => toast.error(message)}
+            />
+            <FieldDescription>
+              Attached once the ticket is created. Large images are resized and
+              re-encoded in your browser before they are uploaded.
+            </FieldDescription>
+          </Field>
         </div>
 
         <div className="space-y-3 md:border-l md:pl-6">
@@ -396,11 +451,11 @@ export function NewTicketForm({
             Cancel
           </Button>
         ) : null}
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? (
+        <Button type="submit" disabled={isSubmitting || uploading}>
+          {isSubmitting || uploading ? (
             <>
               <Loader2 className="animate-spin" aria-hidden />
-              Creating…
+              {uploading ? "Uploading images…" : "Creating…"}
             </>
           ) : (
             "Create ticket"

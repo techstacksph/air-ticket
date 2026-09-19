@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -27,7 +27,9 @@ import {
 import { TextField } from "@/components/forms/text-field";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/ticket-badges";
 import { TicketControls } from "@/components/tickets/ticket-controls";
+import { TicketAttachments } from "@/components/tickets/ticket-attachments";
 import { updateTicketDetails } from "@/app/(app)/tickets/actions";
+import { getTicketAttachments } from "@/app/(app)/tickets/attachment-actions";
 import { applyServerErrors } from "@/lib/forms/apply-server-errors";
 import {
   updateTicketDetailsSchema,
@@ -35,10 +37,12 @@ import {
   type UpdateTicketDetailsValues,
 } from "@/lib/validations/ticket";
 import { initialsOf, displayName } from "@/lib/users";
+import { canAttachImages } from "@/lib/projects/roles";
 import type {
   Category,
   ProjectMemberWithProfile,
   TicketActor,
+  TicketAttachmentView,
   TicketWithRelations,
 } from "@/types/app";
 
@@ -49,6 +53,11 @@ import type {
  * costs no round trip. Editing happens inline rather than in a second dialog —
  * nesting modals to change a title is worse than swapping the same surface into
  * a form.
+ *
+ * Attachments are the one exception, and deliberately so. They are fetched when
+ * the dialog opens rather than carried by the board, because the board renders
+ * every card on screen and none of them show an image — and because the signed
+ * URLs expire, so a board loaded an hour ago would hand over dead links.
  */
 export function TicketDetailDialog({
   ticket,
@@ -68,6 +77,36 @@ export function TicketDetailDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  // null means "not fetched yet", which is what renders the loading line. A
+  // separate boolean would have to be flipped synchronously inside the effect
+  // below, and the React Compiler lint rules reject that — rightly, since it
+  // causes a cascading render. Keeping the loaded data itself as the signal
+  // also means reopening a card shows what it had rather than flashing a
+  // spinner while the same list is fetched again.
+  const [attachments, setAttachments] = useState<TicketAttachmentView[] | null>(
+    null,
+  );
+
+  const loadAttachments = useCallback(async () => {
+    const result = await getTicketAttachments({ ticketId: ticket.id });
+    // A failure leaves the section empty rather than blocking the dialog; the
+    // rest of the ticket is still worth reading.
+    setAttachments(result.ok ? result.data : []);
+  }, [ticket.id]);
+
+  // Only while open, so closed cards cost nothing — that is the whole reason
+  // the board stays fast with attachments in the system.
+  //
+  // react-hooks/set-state-in-effect is disabled here deliberately. Fetching on
+  // open is the "subscribe to an external system" case the rule carves out, and
+  // there is no event handler to move it into: `open` is owned by the parent
+  // card, so Radix's onOpenChange never fires for the opening transition. The
+  // state it sets is the fetched data itself, not a flag derived from props.
+  useEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadAttachments();
+  }, [open, loadAttachments]);
 
   const form = useForm<UpdateTicketDetailsInput, unknown, UpdateTicketDetailsValues>({
     resolver: zodResolver(updateTicketDetailsSchema),
@@ -234,6 +273,22 @@ export function TicketDetailDialog({
                     No description was given.
                   </p>
                 )}
+
+                <div className="border-t pt-4">
+                  {attachments === null ? (
+                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                      Loading images…
+                    </p>
+                  ) : (
+                    <TicketAttachments
+                      ticketId={ticket.id}
+                      attachments={attachments}
+                      canModify={canAttachImages(actor)}
+                      onChanged={loadAttachments}
+                    />
+                  )}
+                </div>
               </>
             )}
 
