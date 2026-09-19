@@ -20,17 +20,20 @@ import { PriorityBadge, StatusBadge } from "@/components/tickets/ticket-badges";
 import { TicketControls } from "@/components/tickets/ticket-controls";
 import { EditTicketDialog } from "@/components/tickets/edit-ticket-dialog";
 import { DeleteTicketButton } from "@/components/tickets/delete-ticket-button";
+import { TicketAttachments } from "@/components/tickets/ticket-attachments";
 import {
   canDeleteTicket,
   canEditTicketDetails,
 } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/require-user";
 import { getTicket, listCategories } from "@/lib/tickets/queries";
+import { listTicketAttachments } from "@/lib/attachments/queries";
 import {
   getTicketActor,
   isProjectStaff,
   listAssignableMembers,
 } from "@/lib/projects/access";
+import { canAttachImages } from "@/lib/projects/roles";
 
 export async function generateMetadata(
   props: PageProps<"/tickets/[id]">,
@@ -62,9 +65,14 @@ export default async function TicketDetailPage(
       ])
     : [[], []];
 
+  // Fetched here and nowhere else in the list/board path: signed URLs are
+  // minted per request and the board deliberately carries no attachment data.
+  const attachments = await listTicketAttachments(ticket.id);
+
   const isOwner = ticket.created_by === profile.id;
   const canEdit = canEditTicketDetails(actor);
   const canDelete = canDeleteTicket(actor, ticket);
+  const canAttach = canAttachImages(actor);
 
   return (
     <>
@@ -135,6 +143,14 @@ export default async function TicketDetailPage(
                   No description was given.
                 </p>
               )}
+
+              <Separator className="my-6" />
+
+              <TicketAttachments
+                ticketId={ticket.id}
+                attachments={attachments}
+                canModify={canAttach}
+              />
             </CardContent>
           </Card>
 
@@ -142,7 +158,7 @@ export default async function TicketDetailPage(
             <CardHeader>
               <CardTitle className="text-base">Conversation</CardTitle>
               <CardDescription>
-                Comments, attachments and the full audit history arrive in Phase 3.
+                Comments and the full audit history arrive in Phase 3.
               </CardDescription>
             </CardHeader>
             <CardContent>

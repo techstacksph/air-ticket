@@ -76,6 +76,23 @@ export const TICKET_PRIORITIES = [
 ] as const satisfies readonly TicketPriority[];
 
 /** Someone a ticket is assigned to. */
+/** Metadata row for an image on a ticket. The bytes live in Supabase Storage. */
+export type TicketAttachment =
+  Database["public"]["Tables"]["ticket_attachments"]["Row"];
+
+/**
+ * An attachment as the UI renders it.
+ *
+ * `url` is a short-lived signed URL, minted per request — the bucket is
+ * private, so there is no permanent address to store. It is nullable because
+ * signing is a network call that can fail for one file without spoiling the
+ * rest of the list.
+ */
+export type TicketAttachmentView = TicketAttachment & {
+  url: string | null;
+  uploader: Pick<Profile, "id" | "full_name" | "email"> | null;
+};
+
 export type TicketAssignee = Pick<
   Profile,
   "id" | "full_name" | "email" | "avatar_url"

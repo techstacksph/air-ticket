@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { requireUser } from "@/lib/auth/require-user";
+import { purgeTicketAttachments } from "@/app/(app)/tickets/attachment-actions";
 import { createClient } from "@/lib/supabase/server";
 import { fail, ok, zodFieldErrors, type ActionResult } from "@/lib/actions/result";
 import {
@@ -374,6 +375,20 @@ export async function deleteTicket(input: unknown): Promise<ActionResult> {
   if (!parsed.success) return fail("Invalid request.");
 
   const supabase = await createClient();
+
+  // Images are hard deleted even though the ticket is not.
+  //
+  // A soft-deleted ticket keeps its row indefinitely, so nothing would ever
+  // cascade its attachments away — the files would sit in the bucket forever,
+  // invisible and still counted against storage. And Supabase refuses deletes
+  // against storage.objects from SQL, so no trigger can clean up later: the
+  // only moment the app reliably knows these paths is right now, before the
+  // ticket disappears from view.
+  //
+  // The trade-off is deliberate and worth knowing: restoring a deleted ticket
+  // brings back its text, not its images.
+  const purge = await purgeTicketAttachments(parsed.data.ticketId);
+
   const { error, count } = await supabase
     .from("tickets")
     .update({ deleted_at: new Date().toISOString() }, { count: "exact" })
@@ -384,6 +399,15 @@ export async function deleteTicket(input: unknown): Promise<ActionResult> {
 
   if ((count ?? 0) === 0) {
     return fail("That ticket no longer exists, or you cannot delete it.");
+  }
+
+  if (purge.failed > 0) {
+    // The ticket is gone as asked; say plainly that the files are not, rather
+    // than reporting a clean success that is not quite true.
+    console.error(
+      `[tickets] Ticket ${parsed.data.ticketId} deleted but ${purge.failed} ` +
+        "image(s) could not be removed from storage.",
+    );
   }
 
   revalidateTicket(parsed.data.ticketId);
