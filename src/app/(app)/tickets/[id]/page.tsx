@@ -21,6 +21,7 @@ import { TicketControls } from "@/components/tickets/ticket-controls";
 import { EditTicketDialog } from "@/components/tickets/edit-ticket-dialog";
 import { DeleteTicketButton } from "@/components/tickets/delete-ticket-button";
 import { TicketAttachments } from "@/components/tickets/ticket-attachments";
+import { TicketTimeTracker } from "@/components/tickets/ticket-time-tracker";
 import {
   canDeleteTicket,
   canEditTicketDetails,
@@ -28,6 +29,10 @@ import {
 import { requireUser } from "@/lib/auth/require-user";
 import { getTicket, listCategories } from "@/lib/tickets/queries";
 import { listTicketAttachments } from "@/lib/attachments/queries";
+import {
+  getRunningTimer,
+  listTicketTimeEntries,
+} from "@/lib/time-tracking/queries";
 import {
   getTicketActor,
   isProjectStaff,
@@ -67,7 +72,11 @@ export default async function TicketDetailPage(
 
   // Fetched here and nowhere else in the list/board path: signed URLs are
   // minted per request and the board deliberately carries no attachment data.
-  const attachments = await listTicketAttachments(ticket.id);
+  const [attachments, timeEntries, runningTimer] = await Promise.all([
+    listTicketAttachments(ticket.id),
+    listTicketTimeEntries(ticket.id),
+    getRunningTimer(),
+  ]);
 
   const isOwner = ticket.created_by === profile.id;
   const canEdit = canEditTicketDetails(actor);
@@ -170,6 +179,14 @@ export default async function TicketDetailPage(
         </div>
 
         <div className="space-y-6">
+          {/* Draws its own panel, so no Card around it. */}
+          <TicketTimeTracker
+            ticketId={ticket.id}
+            entries={timeEntries}
+            actor={actor}
+            runningTimer={runningTimer}
+          />
+
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Manage</CardTitle>
