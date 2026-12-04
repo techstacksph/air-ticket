@@ -69,7 +69,7 @@ const PRIORITY_HINTS: Record<string, string> = {
 };
 
 /** Matches the label styling of the ticket controls rail. */
-const RAIL_LABEL = "text-xs uppercase tracking-wide text-muted-foreground";
+const RAIL_LABEL = "text-sm font-normal text-muted-foreground";
 
 /**
  * Raise a ticket.

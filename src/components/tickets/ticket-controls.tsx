@@ -38,6 +38,14 @@ import {
 const NO_CATEGORY = "__none__";
 
 /**
+ * Label on the left, control on the right — the field list reads like a
+ * property sheet and takes about half the height of stacked label/control
+ * pairs. `minmax(0,1fr)` lets long values truncate instead of widening the rail.
+ */
+const ROW = "grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3";
+const LABEL = "text-sm font-normal text-muted-foreground";
+
+/**
  * The side-panel controls on a ticket.
  *
  * What's rendered follows the same rules as `guard_ticket_change()`: a
@@ -76,8 +84,8 @@ export function TicketControls({
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1.5">
-        <Label htmlFor="ticket-status" className="text-xs uppercase tracking-wide text-muted-foreground">Status</Label>
+      <div className={ROW}>
+        <Label htmlFor="ticket-status" className={LABEL}>Status</Label>
         {statuses.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {ticket.status === "CLOSED"
@@ -116,8 +124,8 @@ export function TicketControls({
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="ticket-priority" className="text-xs uppercase tracking-wide text-muted-foreground">Priority</Label>
+      <div className={ROW}>
+        <Label htmlFor="ticket-priority" className={LABEL}>Priority</Label>
         {isStaff ? (
           <Select
             value={ticket.priority}
@@ -145,8 +153,8 @@ export function TicketControls({
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="ticket-category" className="text-xs uppercase tracking-wide text-muted-foreground">Category</Label>
+      <div className={ROW}>
+        <Label htmlFor="ticket-category" className={LABEL}>Category</Label>
         {isStaff ? (
           <Select
             value={ticket.category_id ?? NO_CATEGORY}
@@ -183,8 +191,8 @@ export function TicketControls({
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="ticket-assignee" className="text-xs uppercase tracking-wide text-muted-foreground">Assigned to</Label>
+      <div className={ROW}>
+        <Label htmlFor="ticket-assignee" className={LABEL}>Assigned to</Label>
         {isStaff ? (
           <AssigneePicker
             id="ticket-assignee"
@@ -212,7 +220,7 @@ export function TicketControls({
         )}
       </div>
 
-      <div className="pt-1">
+      <div className="border-t pt-3">
         <TicketSchedule ticket={ticket} canEdit={isStaff} />
       </div>
 

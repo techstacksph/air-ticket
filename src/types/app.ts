@@ -132,3 +132,40 @@ export type NotificationWithContext = Notification & {
   ticket: Pick<Ticket, "id" | "ticket_number" | "title"> | null;
   actor: Pick<Profile, "id" | "full_name" | "email" | "avatar_url"> | null;
 };
+
+// --- Time tracking -----------------------------------------------------------
+
+/** A stretch of work on a ticket. `ended_at` null means the timer is running. */
+export type TicketTimeEntry =
+  Database["public"]["Tables"]["ticket_time_entries"]["Row"];
+
+/** A time entry joined with whoever logged it (null once that profile is gone). */
+export type TicketTimeEntryView = TicketTimeEntry & {
+  user: Pick<Profile, "id" | "full_name" | "email" | "avatar_url"> | null;
+};
+
+/** The caller's running timer, with enough of its ticket to link back to it. */
+export type RunningTimer = TicketTimeEntry & {
+  ticket: Pick<Ticket, "id" | "ticket_number" | "title"> | null;
+};
+
+/**
+ * A ticket's time consumed, as the board and list show it (0027). Running
+ * timers are carried as start times so the total can tick in the browser.
+ */
+export type TicketTimeSummary = {
+  loggedMs: number;
+  runningSince: string[];
+};
+
+/** Summaries keyed by ticket id; a ticket with no time is simply absent. */
+export type TicketTimeSummaries = Record<string, TicketTimeSummary>;
+
+/**
+ * What a list of tickets needs to show and control time: every ticket's
+ * summary, and which ticket (if any) the caller's own timer is running on.
+ */
+export type TicketTimeContext = {
+  summaries: TicketTimeSummaries;
+  running: { ticketId: string; ticketNumber: string } | null;
+};

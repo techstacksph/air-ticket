@@ -23,6 +23,8 @@ import {
   isProjectStaff,
 } from "@/lib/projects/access";
 import { NoProjects } from "@/components/projects/no-projects";
+import { getTicketTimeContext } from "@/lib/time-tracking/queries";
+import { canTrackTime } from "@/lib/projects/roles";
 import { ticketFiltersSchema } from "@/lib/validations/ticket";
 
 export const metadata: Metadata = {
@@ -78,7 +80,10 @@ export default async function TicketsPage(props: PageProps<"/tickets">) {
   };
 
   const staff = isProjectStaff(actor);
-  const assigning = await getTicketAssigning(actor, activeProject.id);
+  const [assigning, time] = await Promise.all([
+    getTicketAssigning(actor, activeProject.id),
+    getTicketTimeContext(result.tickets.map((ticket) => ticket.id)),
+  ]);
 
   const description = staff
     ? "Every ticket in this project."
@@ -114,7 +119,11 @@ export default async function TicketsPage(props: PageProps<"/tickets">) {
 
       <Card>
         <CardContent className="p-0">
-          <TicketTable tickets={result.tickets} />
+          <TicketTable
+            tickets={result.tickets}
+            time={time}
+            canTrack={canTrackTime(actor)}
+          />
         </CardContent>
       </Card>
 

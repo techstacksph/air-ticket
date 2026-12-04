@@ -32,6 +32,7 @@ import type {
   ProjectMemberWithProfile,
   TicketActor,
   TicketStatus,
+  TicketTimeContext,
   TicketWithRelations,
 } from "@/types/app";
 
@@ -56,8 +57,11 @@ export function TicketBoard({
   projects,
   projectId,
   assigning,
+  time,
 }: {
   initial: BoardData;
+  /** Time consumed per card, and where the caller's timer is running. */
+  time: TicketTimeContext;
   actor: TicketActor;
   /** Passed down so the card modal's controls need no extra fetch. */
   agents: ProjectMemberWithProfile[];
@@ -207,6 +211,7 @@ export function TicketBoard({
                   categories={categories}
                   canEdit={canEditTicketDetails(actor)}
                   isDragging={ticket.id === activeId}
+                  time={time}
                 />
               ))}
             </BoardColumn>
@@ -222,6 +227,7 @@ export function TicketBoard({
             actor={actor}
             agents={agents}
             categories={categories}
+            time={time}
             overlay
           />
         ) : null}

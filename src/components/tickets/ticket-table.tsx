@@ -14,9 +14,21 @@ import { Button } from "@/components/ui/button";
 import { displayName } from "@/lib/users";
 import { AssigneeStack } from "@/components/tickets/assignee-stack";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/ticket-badges";
-import type { TicketWithRelations } from "@/types/app";
+import { TicketTimerControl } from "@/components/tickets/ticket-timer-control";
+import { cn } from "@/lib/utils";
+import type { TicketTimeContext, TicketWithRelations } from "@/types/app";
 
-export function TicketTable({ tickets }: { tickets: TicketWithRelations[] }) {
+export function TicketTable({
+  tickets,
+  time,
+  canTrack,
+}: {
+  tickets: TicketWithRelations[];
+  /** Time consumed per row, and where the caller's timer is running. */
+  time: TicketTimeContext;
+  /** Mirrors canTrackTime(); false shows totals without the Start button. */
+  canTrack: boolean;
+}) {
   if (tickets.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 py-16 text-center">
@@ -48,12 +60,19 @@ export function TicketTable({ tickets }: { tickets: TicketWithRelations[] }) {
             <TableHead className="w-[140px]">Category</TableHead>
             <TableHead className="w-[180px]">Assigned to</TableHead>
             <TableHead className="w-[130px]">Updated</TableHead>
+            <TableHead className="w-[120px]">Time consumed</TableHead>
           </TableRow>
         </TableHeader>
 
         <TableBody>
           {tickets.map((ticket) => (
-            <TableRow key={ticket.id} className="group">
+            <TableRow
+              key={ticket.id}
+              className={cn(
+                "group",
+                time.running?.ticketId === ticket.id && "bg-emerald-500/5",
+              )}
+            >
               <TableCell className="font-mono text-xs text-muted-foreground">
                 {ticket.ticket_number}
               </TableCell>
@@ -107,6 +126,21 @@ export function TicketTable({ tickets }: { tickets: TicketWithRelations[] }) {
 
               <TableCell className="text-sm text-muted-foreground">
                 <RelativeTime value={ticket.updated_at} />
+              </TableCell>
+
+              <TableCell>
+                <TicketTimerControl
+                  ticketId={ticket.id}
+                  ticketNumber={ticket.ticket_number}
+                  summary={time.summaries[ticket.id]}
+                  runningHere={time.running?.ticketId === ticket.id}
+                  runningElsewhere={
+                    time.running && time.running.ticketId !== ticket.id
+                      ? time.running.ticketNumber
+                      : null
+                  }
+                  canTrack={canTrack}
+                />
               </TableCell>
             </TableRow>
           ))}

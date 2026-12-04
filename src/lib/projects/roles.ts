@@ -72,3 +72,33 @@ export function canAttachImages(actor: TicketActor): boolean {
 export function canAssignToOthers(actor: TicketActor): boolean {
   return canManageProject(actor);
 }
+
+/**
+ * May start a timer or log time on a ticket. Mirrors ticket_time_entries_insert
+ * (0026), which asks `can_modify_ticket()` — the same answer as attaching images.
+ */
+export function canTrackTime(actor: TicketActor): boolean {
+  return isProjectStaff(actor);
+}
+
+/**
+ * May edit a time entry's length and note. Mirrors ticket_time_entries_update:
+ * your own entries only — not even a system admin may rewrite someone's hours.
+ */
+export function canEditTimeEntry(
+  actor: TicketActor,
+  entry: { user_id: string | null },
+): boolean {
+  return entry.user_id === actor.id;
+}
+
+/**
+ * May delete a time entry. Mirrors ticket_time_entries_delete: your own
+ * entries, or anyone's as a system admin.
+ */
+export function canDeleteTimeEntry(
+  actor: TicketActor,
+  entry: { user_id: string | null },
+): boolean {
+  return actor.isSystemAdmin || entry.user_id === actor.id;
+}

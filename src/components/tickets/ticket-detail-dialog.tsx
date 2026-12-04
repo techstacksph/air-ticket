@@ -28,8 +28,10 @@ import { TextField } from "@/components/forms/text-field";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/ticket-badges";
 import { TicketControls } from "@/components/tickets/ticket-controls";
 import { TicketAttachments } from "@/components/tickets/ticket-attachments";
+import { TicketTimeTracker } from "@/components/tickets/ticket-time-tracker";
 import { updateTicketDetails } from "@/app/(app)/tickets/actions";
 import { getTicketAttachments } from "@/app/(app)/tickets/attachment-actions";
+import { getTicketTimeData } from "@/app/(app)/tickets/time-actions";
 import { applyServerErrors } from "@/lib/forms/apply-server-errors";
 import {
   updateTicketDetailsSchema,
@@ -41,8 +43,10 @@ import { canAttachImages } from "@/lib/projects/roles";
 import type {
   Category,
   ProjectMemberWithProfile,
+  RunningTimer,
   TicketActor,
   TicketAttachmentView,
+  TicketTimeEntryView,
   TicketWithRelations,
 } from "@/types/app";
 
@@ -108,6 +112,24 @@ export function TicketDetailDialog({
     void loadAttachments();
   }, [open, loadAttachments]);
 
+  // Time entries follow the same fetch-on-open pattern, for the same reasons:
+  // closed cards cost nothing, and a running clock needs fresh data anyway.
+  const [timeData, setTimeData] = useState<{
+    entries: TicketTimeEntryView[];
+    runningTimer: RunningTimer | null;
+  } | null>(null);
+
+  const loadTimeData = useCallback(async () => {
+    const result = await getTicketTimeData({ ticketId: ticket.id });
+    setTimeData(result.ok ? result.data : { entries: [], runningTimer: null });
+  }, [ticket.id]);
+
+  useEffect(() => {
+    if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- see above.
+    void loadTimeData();
+  }, [open, loadTimeData]);
+
   const form = useForm<UpdateTicketDetailsInput, unknown, UpdateTicketDetailsValues>({
     resolver: zodResolver(updateTicketDetailsSchema),
     defaultValues: {
@@ -159,10 +181,14 @@ export function TicketDetailDialog({
         }
       }}
     >
-      <DialogContent className="max-h-[92svh] gap-0 overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
-        <DialogHeader className="space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-muted-foreground">
+      {/* p-0 and a flex column: the header stays put while each column
+          scrolls on its own, so the timer never scrolls out of reach while
+          reading a long description. */}
+      <DialogContent className="flex max-h-[92svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl lg:max-w-5xl">
+        <DialogHeader className="gap-2.5 border-b px-6 pb-4 pt-5">
+          {/* pr-10 keeps clear of the dialog's own close button. */}
+          <div className="flex flex-wrap items-center gap-2 pr-10">
+            <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
               {ticket.ticket_number}
             </span>
             <StatusBadge status={ticket.status} />
@@ -176,18 +202,41 @@ export function TicketDetailDialog({
             >
               <Link href={`/tickets/${ticket.id}`}>
                 <ExternalLink aria-hidden />
-                Full page
+                Open full page
               </Link>
             </Button>
           </div>
 
-          <DialogTitle className="text-left text-lg leading-snug">
+          <DialogTitle className="text-left text-xl font-semibold leading-snug tracking-tight text-balance">
             {ticket.title}
           </DialogTitle>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <Avatar className="size-5">
+                {ticket.creator?.avatar_url ? (
+                  <AvatarImage src={ticket.creator.avatar_url} alt="" />
+                ) : null}
+                <AvatarFallback className="text-[9px]">
+                  {ticket.creator ? initialsOf(ticket.creator) : "?"}
+                </AvatarFallback>
+              </Avatar>
+              <span>
+                Raised by{" "}
+                <span className="font-medium text-foreground">
+                  {displayName(ticket.creator)}
+                </span>{" "}
+                on {format(new Date(ticket.created_at), "d MMM yyyy, HH:mm")}
+              </span>
+            </span>
+            <span>
+              Updated <RelativeTime value={ticket.updated_at} />
+            </span>
+          </div>
         </DialogHeader>
 
-        <div className="grid gap-6 pt-4 md:grid-cols-[minmax(0,1fr)_270px]">
-          <div className="flex flex-col gap-3">
+        <div className="grid min-h-0 flex-1 overflow-y-auto md:grid-cols-[minmax(0,1fr)_340px] md:overflow-hidden">
+          <div className="flex flex-col gap-6 px-6 py-5 md:overflow-y-auto">
             {editing ? (
               <form onSubmit={handleSubmit(onSubmit)} noValidate>
                 <FieldGroup>
@@ -246,35 +295,46 @@ export function TicketDetailDialog({
               </form>
             ) : (
               <>
-                <div className="flex items-center justify-between gap-2 border-b pb-2">
-                  <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    Description
-                  </h3>
-                  {canEdit ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
+                <section className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-medium">Description</h3>
+                    {canEdit ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-muted-foreground"
+                        onClick={() => setEditing(true)}
+                      >
+                        <Pencil aria-hidden />
+                        Edit
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  {/* whitespace-pre-wrap keeps the reporter's line breaks
+                      without rendering their text as HTML. max-w-prose keeps
+                      lines readable in the wide column. */}
+                  {ticket.description ? (
+                    <p className="max-w-prose whitespace-pre-wrap text-sm leading-relaxed">
+                      {ticket.description}
+                    </p>
+                  ) : canEdit ? (
+                    <button
+                      type="button"
                       onClick={() => setEditing(true)}
+                      className="w-full rounded-lg border border-dashed px-4 py-6 text-left text-sm text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
-                      <Pencil aria-hidden />
-                      Edit
-                    </Button>
-                  ) : null}
-                </div>
+                      No description yet. Add the steps, context or links
+                      someone needs to pick this up.
+                    </button>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No description was given.
+                    </p>
+                  )}
+                </section>
 
-                {/* whitespace-pre-wrap keeps the reporter's line breaks without
-                    rendering their text as HTML. */}
-                {ticket.description ? (
-                  <p className="min-h-24 whitespace-pre-wrap text-sm leading-relaxed">
-                    {ticket.description}
-                  </p>
-                ) : (
-                  <p className="min-h-24 text-sm italic text-muted-foreground">
-                    No description was given.
-                  </p>
-                )}
-
-                <div className="border-t pt-4">
+                <div className="border-t pt-5">
                   {attachments === null ? (
                     <p className="flex items-center gap-2 text-sm text-muted-foreground">
                       <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -292,35 +352,35 @@ export function TicketDetailDialog({
               </>
             )}
 
-            <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t pt-3 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <Avatar className="size-5">
-                  {ticket.creator?.avatar_url ? (
-                    <AvatarImage src={ticket.creator.avatar_url} alt="" />
-                  ) : null}
-                  <AvatarFallback className="text-[9px]">
-                    {ticket.creator ? initialsOf(ticket.creator) : "?"}
-                  </AvatarFallback>
-                </Avatar>
-                Raised by {displayName(ticket.creator)}
-              </span>
-              <span>
-                Created {format(new Date(ticket.created_at), "d MMM yyyy, HH:mm")}
-              </span>
-              <span>
-                Updated <RelativeTime value={ticket.updated_at} />
-              </span>
-            </div>
           </div>
 
-          <div className="md:border-l md:pl-6">
-            <TicketControls
-              ticket={ticket}
-              actor={actor}
-              agents={agents}
-              categories={categories}
-            />
-          </div>
+          <aside className="space-y-6 border-t bg-muted/40 px-5 py-5 md:overflow-y-auto md:border-t-0 md:border-l">
+            {timeData === null ? (
+              // Same footprint as the loaded panel, so nothing jumps.
+              <div className="flex h-44 items-center justify-center gap-2 rounded-xl border bg-card text-sm text-muted-foreground">
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Loading time…
+              </div>
+            ) : (
+              <TicketTimeTracker
+                ticketId={ticket.id}
+                entries={timeData.entries}
+                actor={actor}
+                runningTimer={timeData.runningTimer}
+                onChanged={loadTimeData}
+              />
+            )}
+
+            <section className="space-y-3">
+              <h3 className="text-sm font-medium">Details</h3>
+              <TicketControls
+                ticket={ticket}
+                actor={actor}
+                agents={agents}
+                categories={categories}
+              />
+            </section>
+          </aside>
         </div>
       </DialogContent>
     </Dialog>

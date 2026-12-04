@@ -380,6 +380,51 @@ export type Database = {
           },
         ];
       };
+      ticket_time_entries: {
+        Row: {
+          id: string;
+          ticket_id: string;
+          user_id: string | null;
+          started_at: string;
+          ended_at: string | null;
+          note: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          ticket_id: string;
+          user_id?: string | null;
+          started_at?: string;
+          ended_at?: string | null;
+          note?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          ticket_id?: string;
+          user_id?: string | null;
+          started_at?: string;
+          ended_at?: string | null;
+          note?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ticket_time_entries_ticket_id_fkey";
+            columns: ["ticket_id"];
+            isOneToOne: false;
+            referencedRelation: "tickets";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ticket_time_entries_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -428,6 +473,22 @@ export type Database = {
         Returns: Database["public"]["Enums"]["project_role"] | null;
       };
       find_user_by_email: { Args: { p_email: string }; Returns: string | null };
+      start_ticket_timer: {
+        Args: { p_ticket: string };
+        Returns: Database["public"]["Tables"]["ticket_time_entries"]["Row"];
+      };
+      stop_ticket_timer: {
+        Args: Record<PropertyKey, never>;
+        Returns: Database["public"]["Tables"]["ticket_time_entries"]["Row"];
+      };
+      ticket_time_summary: {
+        Args: { p_ticket_ids: string[] };
+        Returns: {
+          ticket_id: string;
+          logged_seconds: number;
+          running_since: string[];
+        }[];
+      };
     };
     Enums: {
       user_role: "USER" | "AGENT" | "ADMIN";
