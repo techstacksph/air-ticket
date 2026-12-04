@@ -88,7 +88,7 @@ export function TicketSchedule({
 
     return (
       <div className="space-y-1.5">
-        <Label className="text-xs uppercase tracking-wide text-muted-foreground">
+        <Label className="text-sm font-normal text-muted-foreground">
           Schedule
         </Label>
         <p className="text-sm">
@@ -102,7 +102,7 @@ export function TicketSchedule({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-2" noValidate>
-      <Label className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground">
+      <Label className="flex items-center gap-1.5 text-sm font-normal text-muted-foreground">
         <CalendarDays className="size-3.5" aria-hidden />
         Schedule
       </Label>

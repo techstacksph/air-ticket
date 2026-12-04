@@ -14,6 +14,10 @@ npm run lint       # eslint
 npm run db:types   # regenerate src/types/database.ts from the live schema
 ```
 
+`db:types` needs `SUPABASE_DB_URL` in `.env.local` **and a running Docker daemon**
+(the CLI runs pg_meta in a container). Without Docker: `supabase login`, then
+`supabase gen types typescript --project-id <ref>`.
+
 `package.json` carries a `packageManager: yarn@1` field, but the only lockfile is
 `package-lock.json` and every documented workflow uses npm. Use npm.
 
@@ -109,6 +113,45 @@ SQL conventions worth knowing before editing policies:
 derives every alias from it, so a schema change that breaks the app surfaces as a
 compile error. Run `npm run db:types` after every migration and commit the result.
 
+### Ticket data rules that have no database safety net
+
+- **Soft delete (`0020`).** Deleting a ticket stamps `deleted_at`; there is no
+  DELETE policy. RLS does *not* hide deleted rows (so a restore view stays
+  possible), which means **every new query against `tickets` must add
+  `.is("deleted_at", null)`** or deleted tickets reappear.
+- **Assignees are a junction table (`0016`).** `ticket_assignees`, not a
+  column — a ticket can have many. AGENT may add/remove only themselves; MANAGER
+  and ADMIN anyone. It has two FKs to `profiles` (`user_id`, `assigned_by`), so
+  embeds need the `profiles!ticket_assignees_user_id_fkey` hint.
+
+### Notifications and attachments
+
+- **Notifications (`0021`)** are written only by `SECURITY DEFINER` triggers on
+  status/assignment changes; there is deliberately no INSERT policy. One row per
+  recipient, actor never notified. The bell
+  (`src/components/layout/notification-bell.tsx`) subscribes via Realtime
+  `postgres_changes` filtered on `user_id`.
+- **Attachments (`0024`, `0025`)** are images in the private `ticket-images`
+  bucket at `{ticket_id}/{uuid}.{ext}` — the path's first segment is what the
+  storage policies parse to authorize, so it is the relationship. Bytes never
+  pass through a Server Action: the browser compresses
+  (`src/lib/attachments/upload.ts`, client-only) and PUTs straight to Storage,
+  then `recordTicketAttachment` writes the metadata row. Two limits, kept
+  separate on purpose: 5 MB to *pick* (browser, advisory) and 1.5 MB to *store*
+  (bucket limit, the real enforcer; mirrored as `MAX_STORED_BYTES`). Permissions
+  follow the ticket: view if you can SELECT it, add/delete if you can UPDATE it.
+- **Time tracking (`0026`)** — `ticket_time_entries`, one row per stretch of
+  work; `ended_at is null` is a running timer, and a partial unique index allows
+  one per user. Start/stop go through the `start_ticket_timer` /
+  `stop_ticket_timer` RPCs (DB clock, atomic switch between tickets). There is no
+  manual entry: a stopped entry is corrected by `updateTimeEntry`, which keeps
+  `ended_at` and moves `started_at`, so an edit cannot reach into the future.
+  Durations are derived, never stored.
+  The topbar chip reads the running timer in `(app)/layout.tsx`, so timer actions
+  `revalidatePath("/", "layout")`. Board cards and list rows get totals from the
+  `ticket_time_summary(uuid[])` RPC (`0027`) via `getTicketTimeContext()` — one
+  aggregate call, never raw entries per card.
+
 ### Conventions
 
 - **Server Actions return, they don't throw.** `ActionResult<T>` from
@@ -136,6 +179,8 @@ compile error. Run `npm run db:types` after every migration and commit the resul
 
 ### Build status
 
-Phases 1–2 (auth, profiles, roles, projects, tickets, board, dashboards) are built.
-Comments, ticket history/audit log, and attachments are **not yet implemented** —
-there are no `ticket_comments`, `ticket_history`, or `ticket_attachments` tables.
+Built: auth, profiles, roles, projects, tickets, board (paginated), dashboards,
+multi-assignee, soft delete, in-app/Realtime notifications, image attachments,
+time tracking.
+Comments and ticket history/audit log are **not yet implemented** — there are no
+`ticket_comments` or `ticket_history` tables.

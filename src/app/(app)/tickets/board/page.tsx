@@ -22,6 +22,7 @@ import {
 } from "@/lib/projects/access";
 import { getActiveProject, listProjects } from "@/lib/projects/active";
 import { NoProjects } from "@/components/projects/no-projects";
+import { getTicketTimeContext } from "@/lib/time-tracking/queries";
 
 export const metadata: Metadata = {
   title: "Board",
@@ -73,7 +74,15 @@ export default async function TicketBoardPage(
     );
   };
 
-  const assigning = await getTicketAssigning(actor, activeProject.id);
+  // Card ids are only known once the board has loaded, so the time totals are
+  // a second, parallel round — one aggregate RPC for every card on screen.
+  const cardIds = Object.values(board).flatMap((column) =>
+    column.tickets.map((ticket) => ticket.id),
+  );
+  const [assigning, time] = await Promise.all([
+    getTicketAssigning(actor, activeProject.id),
+    getTicketTimeContext(cardIds),
+  ]);
 
   // No role gate here any more: RLS already limits the board to tickets the
   // caller may see, and availableStatuses() decides which cards they can drag.
@@ -116,6 +125,7 @@ export default async function TicketBoardPage(
         categories={categories}
         projects={projects}
         projectId={activeProject.id}
+        time={time}
       />
     </>
   );
