@@ -10,10 +10,13 @@ import { PriorityBadge } from "@/components/tickets/ticket-badges";
 import { TicketDetailDialog } from "@/components/tickets/ticket-detail-dialog";
 import { cn } from "@/lib/utils";
 import { AssigneeStack } from "@/components/tickets/assignee-stack";
+import { TicketTimerControl } from "@/components/tickets/ticket-timer-control";
+import { canTrackTime } from "@/lib/projects/roles";
 import type {
   Category,
   ProjectMemberWithProfile,
   TicketActor,
+  TicketTimeContext,
   TicketWithRelations,
 } from "@/types/app";
 
@@ -38,7 +41,10 @@ export function TicketCard({
   canEdit = false,
   isDragging = false,
   overlay = false,
+  time,
 }: {
+  /** Time consumed and timer state; the card's footer strip renders from it. */
+  time?: TicketTimeContext;
   ticket: TicketWithRelations;
   draggable: boolean;
   actor: TicketActor;
@@ -98,7 +104,9 @@ export function TicketCard({
       <article
         ref={overlay ? undefined : setNodeRef}
         className={cn(
-          "rounded-lg border bg-card shadow-sm transition-opacity",
+          "overflow-hidden rounded-lg border bg-card shadow-sm transition-opacity",
+          // The card you are timing is findable at a glance on a busy board.
+          time?.running?.ticketId === ticket.id && "border-emerald-500/60",
           // The original stays in place but faded while the overlay copy follows
           // the cursor — moving the real node would collapse the column layout.
           isDragging && "opacity-40",
@@ -134,6 +142,33 @@ export function TicketCard({
             </button>
           )}
         </div>
+
+        {/* Outside the card's open-button on purpose: a button inside a
+            button is invalid HTML, and Start should not also open the dialog. */}
+        {time ? (
+          <div
+            className={cn(
+              "flex items-center justify-between gap-2 border-t px-3 py-1.5",
+              time.running?.ticketId === ticket.id && "bg-emerald-500/5",
+            )}
+          >
+            <span className="text-[11px] text-muted-foreground">Time consumed</span>
+            <TicketTimerControl
+              className="min-h-6"
+              ticketId={ticket.id}
+              ticketNumber={ticket.ticket_number}
+              summary={time.summaries[ticket.id]}
+              runningHere={time.running?.ticketId === ticket.id}
+              runningElsewhere={
+                time.running && time.running.ticketId !== ticket.id
+                  ? time.running.ticketNumber
+                  : null
+              }
+              // The drag overlay is a non-interactive copy: total only.
+              canTrack={!overlay && canTrackTime(actor)}
+            />
+          </div>
+        ) : null}
       </article>
 
       {/* Radix only mounts dialog content while open, so this is cheap per card. */}

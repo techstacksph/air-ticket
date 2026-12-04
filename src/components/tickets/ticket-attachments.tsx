@@ -204,7 +204,7 @@ export function TicketAttachments({
           type="button"
           onClick={() => setCollapsed((value) => !value)}
           aria-expanded={!collapsed}
-          className="flex items-center gap-1.5 rounded text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex items-center gap-1.5 rounded text-sm font-medium text-foreground hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <ChevronDown
             className={cn("size-3.5 transition-transform", collapsed && "-rotate-90")}
