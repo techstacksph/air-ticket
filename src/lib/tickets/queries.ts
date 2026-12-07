@@ -127,6 +127,8 @@ function applyTicketFilters<
     eq(column: string, value: string | number): Q;
     in(column: string, values: readonly string[]): Q;
     or(filter: string): Q;
+    gte(column: string, value: string): Q;
+    lt(column: string, value: string): Q;
   },
 >(
   query: Q,
@@ -163,6 +165,8 @@ function applyTicketFilters<
       break;
   }
 
+  q = applyDateRange(q, filters);
+
   if (filters.q) {
     // Escape PostgREST's or() delimiters so a comma or paren in the search box
     // cannot alter the filter expression.
@@ -175,6 +179,54 @@ function applyTicketFilters<
   }
 
   return q;
+}
+
+/**
+ * The date-range filter. `from` and `to` are local calendar days, both
+ * inclusive, so the range is [from 00:00, day-after-`to` 00:00).
+ *
+ * `due` is the planned end date — a plain `date` column, compared as text.
+ * `created` / `updated` are timestamptz, so each local midnight is turned into
+ * an instant with the browser's offset (`tz`, as getTimezoneOffset() reports
+ * it: minutes BEHIND UTC, e.g. -480 for Manila). Without `tz` the days are
+ * read as UTC.
+ */
+function applyDateRange<
+  Q extends {
+    gte(column: string, value: string): Q;
+    lt(column: string, value: string): Q;
+  },
+>(query: Q, filters: TicketFilters): Q {
+  const { from, to, dateField, tz = 0 } = filters;
+  if (!from && !to) return query;
+
+  let q = query;
+
+  if (dateField === "due") {
+    if (from) q = q.gte("end_date", from);
+    if (to) q = q.lt("end_date", nextDay(to));
+    return q;
+  }
+
+  const column = dateField === "updated" ? "updated_at" : "created_at";
+  if (from) q = q.gte(column, localMidnight(from, tz));
+  if (to) q = q.lt(column, localMidnight(nextDay(to), tz));
+  return q;
+}
+
+/** yyyy-MM-dd of the following day. */
+function nextDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, (d ?? 1) + 1))
+    .toISOString()
+    .slice(0, 10);
+}
+
+/** The UTC instant at which `day` begins in a zone `tzOffset` minutes behind UTC. */
+function localMidnight(day: string, tzOffset: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const utcMidnight = Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+  return new Date(utcMidnight + tzOffset * 60_000).toISOString();
 }
 
 export async function listTickets(
