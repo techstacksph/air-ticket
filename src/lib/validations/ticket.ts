@@ -176,6 +176,16 @@ export const ticketFiltersSchema = z.object({
   // could already see.
   assigneeId: z.uuid().optional(),
   createdBy: z.uuid().optional(),
+  /**
+   * Date range, inclusive on both ends, as local calendar days (yyyy-MM-dd).
+   * `dateField` says which date it applies to. `tz` is the browser's
+   * getTimezoneOffset() in minutes: created_at/updated_at are instants, and
+   * "4 Dec" in Manila starts 8 hours before "4 Dec" in UTC.
+   */
+  dateField: z.enum(["created", "updated", "due"]).default("created"),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  tz: z.coerce.number().int().min(-840).max(840).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 
