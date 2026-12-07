@@ -13,6 +13,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  DateRangeFilter,
+  type DateField,
+} from "@/components/tickets/date-range-filter";
 import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/tickets/constants";
 import { displayName } from "@/lib/users";
 import type { TicketPerson } from "@/lib/tickets/queries";
@@ -21,6 +25,11 @@ import {
   TICKET_STATUSES,
   type Category,
 } from "@/types/app";
+
+/** The URL's dateField, defaulting to "created" like ticketFiltersSchema does. */
+function parseDateField(value: string | null): DateField {
+  return value === "updated" || value === "due" ? value : "created";
+}
 
 /** Sentinel for "no filter" — Radix Select cannot hold an empty string value. */
 const ANY = "__any__";
@@ -108,6 +117,9 @@ export function TicketFilters({
     scope: searchParams.get("scope") ?? "all",
     assigneeId: searchParams.get("assigneeId") ?? ANY,
     createdBy: searchParams.get("createdBy") ?? ANY,
+    from: searchParams.get("from"),
+    to: searchParams.get("to"),
+    dateField: parseDateField(searchParams.get("dateField")),
   };
 
   const hasFilters =
@@ -117,7 +129,8 @@ export function TicketFilters({
     current.categoryId !== ANY ||
     current.assigneeId !== ANY ||
     current.createdBy !== ANY ||
-    current.scope !== "all";
+    current.scope !== "all" ||
+    Boolean(current.from || current.to);
 
   // A project MEMBER only ever sees their own tickets, so a scope picker would
   // be three inert options and one real one.
@@ -227,6 +240,14 @@ export function TicketFilters({
             ))}
           </SelectContent>
         </Select>
+
+        <DateRangeFilter
+          field={current.dateField}
+          from={current.from}
+          to={current.to}
+          onChange={apply}
+          disabled={pending}
+        />
 
         {/* Person filters, hidden for anyone who only ever sees their own
             tickets — the list would be one real option and several that return
