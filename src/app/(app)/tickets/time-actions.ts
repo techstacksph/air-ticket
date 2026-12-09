@@ -121,11 +121,11 @@ export async function stopTicketTimer(): Promise<ActionResult<{ stopped: boolean
 }
 
 /**
- * Correct a stopped entry's length and note.
+ * Correct a stopped entry's start, end and note.
  *
- * The entry stays anchored at the moment it was STOPPED and its start moves:
- * start = end - duration. Anchoring on the end means an edit can never push an
- * entry into the future, whatever length is typed.
+ * Both ends are editable. The schema rejects an end before the start, in the
+ * future, or more than 24 hours after the start; guard_ticket_time_entry()
+ * re-checks the first two, since the CHECK and trigger are the real gate.
  *
  * Only your own entries — ticket_time_entries_update allows nothing else, and
  * a refused UPDATE matches no rows, which the count below reports.
@@ -138,7 +138,7 @@ export async function updateTimeEntry(input: unknown): Promise<ActionResult> {
     return fail("Check the highlighted fields.", zodFieldErrors(parsed.error));
   }
 
-  const { entryId, durationMinutes, note } = parsed.data;
+  const { entryId, startedAt, endedAt, note } = parsed.data;
   const supabase = await createClient();
 
   // Filtered by RLS, so an entry the caller cannot see is simply not found.
@@ -151,12 +151,16 @@ export async function updateTimeEntry(input: unknown): Promise<ActionResult> {
   if (!entry) return fail("That entry no longer exists.");
   if (!entry.ended_at) return fail("Stop the timer before editing this entry.");
 
-  const end = new Date(entry.ended_at);
-  const start = new Date(end.getTime() - durationMinutes * 60_000);
-
   const { error, count } = await supabase
     .from("ticket_time_entries")
-    .update({ started_at: start.toISOString(), note }, { count: "exact" })
+    .update(
+      {
+        started_at: new Date(startedAt).toISOString(),
+        ended_at: new Date(endedAt).toISOString(),
+        note,
+      },
+      { count: "exact" },
+    )
     .eq("id", entryId);
 
   if (error) return fail(describeTimeError(error.message));

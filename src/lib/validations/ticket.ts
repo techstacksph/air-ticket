@@ -1,5 +1,6 @@
 import * as z from "zod";
 
+import { TICKET_SORTS } from "@/lib/tickets/constants";
 import { TICKET_PRIORITIES, TICKET_STATUSES } from "@/types/app";
 
 /**
@@ -186,6 +187,11 @@ export const ticketFiltersSchema = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   tz: z.coerce.number().int().min(-840).max(840).optional(),
+  /**
+   * Ordering. Unset means each view's own default: newest-created first in the
+   * list, priority then last-updated on the board.
+   */
+  sort: z.enum(TICKET_SORTS).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 

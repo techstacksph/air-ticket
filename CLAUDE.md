@@ -144,8 +144,9 @@ compile error. Run `npm run db:types` after every migration and commit the resul
   work; `ended_at is null` is a running timer, and a partial unique index allows
   one per user. Start/stop go through the `start_ticket_timer` /
   `stop_ticket_timer` RPCs (DB clock, atomic switch between tickets). There is no
-  manual entry: a stopped entry is corrected by `updateTimeEntry`, which keeps
-  `ended_at` and moves `started_at`, so an edit cannot reach into the future.
+  manual entry: a stopped entry is corrected by `updateTimeEntry`, which sets
+  both `started_at` and `ended_at` (end after start, not in the future, at most
+  24 h — the cap is app-side only; the trigger caps INSERTs, not UPDATEs).
   Durations are derived, never stored.
   The topbar chip reads the running timer in `(app)/layout.tsx`, so timer actions
   `revalidatePath("/", "layout")`. Board cards and list rows get totals from the

@@ -123,6 +123,7 @@ export default async function TicketsPage(props: PageProps<"/tickets">) {
             tickets={result.tickets}
             time={time}
             canTrack={canTrackTime(actor)}
+            sort={filters.sort}
           />
         </CardContent>
       </Card>
