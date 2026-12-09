@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -27,7 +27,7 @@ import {
 } from "@/app/(app)/tickets/time-actions";
 import { applyServerErrors } from "@/lib/forms/apply-server-errors";
 import { MAX_TIME_NOTE_LENGTH } from "@/lib/time-tracking/constants";
-import { entryDurationMs } from "@/lib/time-tracking/format";
+import { formatDuration } from "@/lib/time-tracking/format";
 import {
   timeEntryFormSchema,
   type TimeEntryFormInput,
@@ -35,22 +35,40 @@ import {
 } from "@/lib/validations/time-entry";
 import type { TicketTimeEntryView } from "@/types/app";
 
-/** The entry's current length, split the way the form shows it. */
+/** The `datetime-local` format: local time, minute precision. */
+const LOCAL_INPUT_FORMAT = "yyyy-MM-dd'T'HH:mm";
+
+function toLocalInput(iso: string): string {
+  return format(new Date(iso), LOCAL_INPUT_FORMAT);
+}
+
+/** The entry as stored, in the shape the form edits. */
 function formValuesFor(entry: TicketTimeEntryView): TimeEntryFormInput {
-  const totalMinutes = Math.max(1, Math.round(entryDurationMs(entry) / 60_000));
   return {
-    hours: String(Math.floor(totalMinutes / 60)),
-    minutes: String(totalMinutes % 60),
+    startedAt: toLocalInput(entry.started_at),
+    endedAt: entry.ended_at ? toLocalInput(entry.ended_at) : "",
     note: entry.note ?? "",
   };
 }
 
 /**
- * Correct a stopped entry: its length and note, or delete it outright.
- *
- * The entry keeps the moment it was stopped and its start moves to match the
- * new length (see updateTimeEntry), so only the duration is asked for.
+ * The ISO instant to send for a field. The inputs only show minutes, so an
+ * untouched field keeps the stored value — editing just the note must not
+ * shave the seconds off the entry.
  */
+function toIso(local: string, stored: string | null): string {
+  if (stored && toLocalInput(stored) === local) return stored;
+  return new Date(local).toISOString();
+}
+
+/** Live length of what is typed, or null while it is not a valid span. */
+function previewDuration(startedAt: string, endedAt: string): string | null {
+  const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime();
+  if (Number.isNaN(ms) || ms <= 0) return null;
+  return formatDuration(ms);
+}
+
+/** Correct a stopped entry — its start, end and note — or delete it outright. */
 export function EditTimeEntryDialog({
   entry,
   onChanged,
@@ -76,6 +94,9 @@ export function EditTimeEntryDialog({
     formState: { isSubmitting },
   } = form;
 
+  const [startedAt, endedAt] = useWatch({ control, name: ["startedAt", "endedAt"] });
+  const duration = previewDuration(startedAt, endedAt);
+
   const busy = isSubmitting || isDeleting;
 
   function finish(message: string) {
@@ -88,7 +109,8 @@ export function EditTimeEntryDialog({
   async function onSubmit(values: TimeEntryFormValues) {
     const result = await updateTimeEntry({
       entryId: entry.id,
-      durationMinutes: values.hours * 60 + values.minutes,
+      startedAt: toIso(values.startedAt, entry.started_at),
+      endedAt: toIso(values.endedAt, entry.ended_at),
       note: values.note,
     });
 
@@ -136,35 +158,27 @@ export function EditTimeEntryDialog({
           <DialogHeader>
             <DialogTitle>Edit time</DialogTitle>
             <DialogDescription>
-              {format(new Date(entry.started_at), "d MMM yyyy, HH:mm")}
-              {entry.ended_at
-                ? ` – ${format(new Date(entry.ended_at), "HH:mm")}`
-                : ""}
+              Duration:{" "}
+              <span className="font-medium text-foreground tabular-nums">
+                {duration ?? "—"}
+              </span>
             </DialogDescription>
           </DialogHeader>
 
           <FieldGroup className="py-4">
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                control={control}
-                name="hours"
-                label="Hours"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={24}
-                autoFocus
-              />
-              <TextField
-                control={control}
-                name="minutes"
-                label="Minutes"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={59}
-              />
-            </div>
+            <TextField
+              control={control}
+              name="startedAt"
+              label="Start"
+              type="datetime-local"
+              autoFocus
+            />
+            <TextField
+              control={control}
+              name="endedAt"
+              label="End"
+              type="datetime-local"
+            />
 
             <Controller
               control={control}

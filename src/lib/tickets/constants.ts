@@ -111,3 +111,24 @@ export function availableStatuses(
   // above and `isOwner` no longer affects the answer.
   return [];
 }
+
+/** Orderings the list can be sorted by (the `sort` URL param). */
+export const TICKET_SORTS = [
+  "updated_desc",
+  "updated_asc",
+  "created_desc",
+  "created_asc",
+] as const;
+
+export type TicketSort = (typeof TICKET_SORTS)[number];
+
+/** The column and direction a sort orders by. */
+export function sortOrder(sort: TicketSort): {
+  column: "updated_at" | "created_at";
+  ascending: boolean;
+} {
+  return {
+    column: sort.startsWith("updated") ? "updated_at" : "created_at",
+    ascending: sort.endsWith("_asc"),
+  };
+}

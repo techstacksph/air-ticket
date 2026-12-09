@@ -3,7 +3,7 @@ import "server-only";
 import { cache } from "react";
 
 import { createClient } from "@/lib/supabase/server";
-import { BOARD_COLUMNS } from "@/lib/tickets/constants";
+import { BOARD_COLUMNS, sortOrder } from "@/lib/tickets/constants";
 import type {
   Category,
   Profile,
@@ -237,11 +237,14 @@ export async function listTickets(
 ): Promise<TicketListResult> {
   const supabase = await createClient();
   const from = (filters.page - 1) * TICKETS_PER_PAGE;
+  const { column, ascending } = sortOrder(filters.sort ?? "created_desc");
 
   let query = supabase
     .from("tickets")
     .select(selectFor(filters), { count: "exact" })
-    .order("created_at", { ascending: false })
+    .order(column, { ascending })
+    // Tie-breaker so pagination is stable when timestamps are equal.
+    .order("id", { ascending })
     .range(from, from + TICKETS_PER_PAGE - 1)
     // Soft-deleted tickets are hidden from every read. See SOFT_DELETE above.
     .is("deleted_at", null);
@@ -326,12 +329,19 @@ export async function listBoardTickets(
 
       query = applyTicketFilters(query, actor, filters, projectId);
 
-      const { data, error, count } = await query
-        // Most urgent first, then most recently touched — the order an agent
-        // would want to work the column in.
-        .order("priority", { ascending: false })
-        .order("updated_at", { ascending: false })
-        .range(0, BOARD_COLUMN_LIMIT - 1);
+      // Default: most urgent first, then most recently touched — the order an
+      // agent would want to work the column in. An explicit sort replaces it
+      // outright, so "updated: oldest first" really reads oldest first.
+      if (filters.sort) {
+        const { column, ascending } = sortOrder(filters.sort);
+        query = query.order(column, { ascending });
+      } else {
+        query = query
+          .order("priority", { ascending: false })
+          .order("updated_at", { ascending: false });
+      }
+
+      const { data, error, count } = await query.range(0, BOARD_COLUMN_LIMIT - 1);
 
       if (error) {
         throw new Error(`Failed to load ${status} tickets: ${error.message}`);

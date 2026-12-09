@@ -17,7 +17,10 @@ import {
   DateRangeFilter,
   type DateField,
 } from "@/components/tickets/date-range-filter";
-import { PRIORITY_LABELS, STATUS_LABELS } from "@/lib/tickets/constants";
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+} from "@/lib/tickets/constants";
 import { displayName } from "@/lib/users";
 import type { TicketPerson } from "@/lib/tickets/queries";
 import {
@@ -33,7 +36,6 @@ function parseDateField(value: string | null): DateField {
 
 /** Sentinel for "no filter" — Radix Select cannot hold an empty string value. */
 const ANY = "__any__";
-
 const SCOPES = [
   { value: "all", label: "All I can see" },
   { value: "mine", label: "Raised by me" },
@@ -121,6 +123,13 @@ export function TicketFilters({
     to: searchParams.get("to"),
     dateField: parseDateField(searchParams.get("dateField")),
   };
+
+  // The sort lives on the table's column header, not in this bar, so clearing
+  // the filters keeps it.
+  const sortParam = searchParams.get("sort");
+  const clearHref = sortParam
+    ? `${pathname}?${new URLSearchParams({ sort: sortParam }).toString()}`
+    : pathname;
 
   const hasFilters =
     Boolean(qParam) ||
@@ -296,7 +305,7 @@ export function TicketFilters({
         {hasFilters ? (
           <Button
             variant="ghost"
-            onClick={() => startTransition(() => router.push(pathname))}
+            onClick={() => startTransition(() => router.push(clearHref))}
             disabled={pending}
           >
             <X aria-hidden />

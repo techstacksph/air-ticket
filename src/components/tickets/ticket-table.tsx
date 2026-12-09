@@ -15,6 +15,8 @@ import { displayName } from "@/lib/users";
 import { AssigneeStack } from "@/components/tickets/assignee-stack";
 import { PriorityBadge, StatusBadge } from "@/components/tickets/ticket-badges";
 import { TicketTimerControl } from "@/components/tickets/ticket-timer-control";
+import { SortableHeader } from "@/components/tickets/sortable-header";
+import type { TicketSort } from "@/lib/tickets/constants";
 import { cn } from "@/lib/utils";
 import type { TicketTimeContext, TicketWithRelations } from "@/types/app";
 
@@ -22,8 +24,11 @@ export function TicketTable({
   tickets,
   time,
   canTrack,
+  sort,
 }: {
   tickets: TicketWithRelations[];
+  /** The active `sort` param, for the header's aria-sort. */
+  sort?: TicketSort;
   /** Time consumed per row, and where the caller's timer is running. */
   time: TicketTimeContext;
   /** Mirrors canTrackTime(); false shows totals without the Start button. */
@@ -59,7 +64,18 @@ export function TicketTable({
             <TableHead className="w-[110px]">Priority</TableHead>
             <TableHead className="w-[140px]">Category</TableHead>
             <TableHead className="w-[180px]">Assigned to</TableHead>
-            <TableHead className="w-[130px]">Updated</TableHead>
+            <TableHead
+              className="w-[130px]"
+              aria-sort={
+                sort === "updated_desc"
+                  ? "descending"
+                  : sort === "updated_asc"
+                    ? "ascending"
+                    : undefined
+              }
+            >
+              <SortableHeader field="updated" label="Updated" />
+            </TableHead>
             <TableHead className="w-[120px]">Time consumed</TableHead>
           </TableRow>
         </TableHeader>
